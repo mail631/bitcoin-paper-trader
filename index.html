@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>BTC Paper Trader</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#151f31;--muted:#91a0b7;--line:#28364c;--green:#32d49a;--red:#ff667a;--blue:#77a9ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#101a2b,#0b1220 40%);color:#f3f6fb;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:620px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:20px 2px 14px}.brand{font-weight:750;font-size:19px}.pill{font-size:11px;padding:6px 9px;border-radius:20px;background:#193c35;color:#72e6ba;font-weight:700;letter-spacing:.04em}
+.card{background:rgba(21,31,49,.96);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 10px 28px #0002}.muted{color:var(--muted)}.tiny{font-size:12px}.price{font-size:34px;font-weight:800;letter-spacing:-1px;margin:7px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#101a2a;border-radius:13px;padding:12px}.metric strong{display:block;font-size:20px;margin-top:5px}.section{font-size:16px;font-weight:750;margin:0 0 12px}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:9px 0}.positive{color:var(--green)}.negative{color:var(--red)}button{border:0;border-radius:12px;padding:13px 15px;font-weight:750;font-size:14px;color:#07131c;background:var(--green);width:100%;margin-top:8px}button.secondary{background:#26364d;color:#e8effa}button.danger{background:#522735;color:#ffdce2}button:disabled{opacity:.45}input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0d1727;color:white;font-size:16px}.signal{padding:12px;border-radius:12px;background:#101a2a;line-height:1.45}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:7px}.trade{border-top:1px solid var(--line);padding:10px 0;font-size:13px}.footer{color:var(--muted);font-size:11px;line-height:1.5;padding:10px 3px 25px}canvas{width:100%;height:130px}
+</style>
+</head>
+<body><main>
+<div class="top"><div><div class="brand">₿ BTC Paper Trader</div><div class="muted tiny">Strategietest · BTC/EUR · Spot</div></div><div class="pill">PAPER MODE · AUTO V2.3</div></div>
+<section class="card">
+ <div class="row"><span class="muted">Bitcoin · BTC/EUR</span><span class="tiny muted" id="updated">Lade Kurs …</span></div>
+ <div class="price" id="price">— €</div><div class="tiny muted" id="change">Live-Marktdaten von Bitvavo</div>
+ <canvas id="chart" width="560" height="160"></canvas>
+ <button class="secondary" id="refresh">Kurs aktualisieren</button>
+</section>
+<section class="card">
+ <div class="section">Virtuelles Portfolio</div>
+ <div class="grid">
+  <div class="metric"><span class="muted tiny">Kontowert</span><strong id="equity">100,00 €</strong></div>
+  <div class="metric"><span class="muted tiny">Ergebnis</span><strong id="pnl">0,00 €</strong></div>
+  <div class="metric"><span class="muted tiny">Euro-Guthaben</span><strong id="cash">100,00 €</strong></div>
+  <div class="metric"><span class="muted tiny">BTC-Bestand</span><strong id="btc">0,00000000</strong></div>
+ </div>
+ <div class="row tiny muted"><span>Startkapital: 100 €</span><span>Gebühr-Modell: 0,25 % je Seite</span></div>
+ <button class="secondary" id="reset">Simulation zurücksetzen</button>
+</section>
+<section class="card">
+ <div class="section">Automatischer Simulationshandel</div>
+ <div class="row"><span class="muted">Auto-Trading</span><b id="autoStatus" class="positive">AKTIV</b></div>
+ <div class="tiny muted">Der Bot kauft und verkauft selbstständig virtuell, solange diese Seite geöffnet ist. Kein Echtgeldhandel.</div>
+ <button class="secondary" id="toggleAuto">Automatik pausieren</button>
+ <div class="row tiny"><span class="muted">Trades heute</span><b id="tradesToday">0 / 2</b></div>
+ <div class="row tiny"><span class="muted">Tagesergebnis realisiert</span><b id="dailyPnl">0,00 €</b></div>
+</section>
+<section class="card">
+ <div class="section">Strategie-Signal</div>
+ <div class="signal" id="signal"><span class="dot"></span>Analysiere abgeschlossene 1h-Kerzen …</div>
+ <div class="row tiny"><span class="muted">Trendfilter: EMA 50 / EMA 200 (4h)</span><b id="trend">—</b></div>
+ <div class="row tiny"><span class="muted">Ausbruch: Hoch der letzten 20h</span><b id="breakout">—</b></div>
+ <div class="row tiny"><span class="muted">ATR(14), Stop 1,5 × ATR</span><b id="atr">—</b></div>
+ <div class="row tiny"><span class="muted">Ziel</span><b>2R</b></div>
+ <button id="buy" disabled>Signal-Kauf simulieren</button>
+ <button class="danger" id="sell" disabled>Position schließen</button>
+</section>
+<section class="card">
+ <div class="section">Letzte simulierte Trades</div><div id="trades" class="muted tiny">Noch keine Trades.</div>
+</section>
+<div class="footer">Automatisches Paper-Trading – ausschließlich virtuelle Orders, keine echten Käufe/Verkäufe. Automatik startet standardmäßig aktiv und kann pausiert werden. Live-Kurs über den öffentlichen Bitvavo-Ticker (alle 10 Sekunden); Strategie über abgeschlossene 1h-Kerzen. Die Strategie ist nicht als profitabel nachgewiesen. Gebühren sind angenommene Taker-Gebühren; Spread/Slippage können höher sein. Bei Problemen mit dem Kursabruf kann Safari die lokale Datei oder die Netzwerkfreigabe einschränken.</div>
+</main>
+<script>
+const API='https://api.bitvavo.com/v2';
+const fee=.0025, slip=.0005;
+let state=JSON.parse(localStorage.getItem('btcPaperState')||'null')||{cash:100,btc:0,entry:0,stop:0,target:0,entryFee:0,trades:[],start:100,auto:true,dayKey:'',dayTrades:0,dayPnl:0}; 
+state.auto = state.auto !== false;
+state.dayKey = state.dayKey || new Date().toISOString().slice(0,10);
+state.dayTrades = state.dayTrades || 0;
+state.dayPnl = state.dayPnl || 0;
+let lastPrice=0, signal=false, atr=0;
+const $=id=>document.getElementById(id), euro=n=>Number(n).toLocaleString('de-DE',{style:'currency',currency:'EUR'}), fmt=n=>Number(n).toLocaleString('de-DE',{maximumFractionDigits:2});
+function save(){localStorage.setItem('btcPaperState',JSON.stringify(state));renderPortfolio()}
+function renderPortfolio(){
+ let value=state.cash+state.btc*lastPrice, pnl=value-state.start;
+ $('equity').textContent=euro(value);$('cash').textContent=euro(state.cash);$('btc').textContent=state.btc.toFixed(8);
+ $('pnl').textContent=(pnl>=0?'+':'')+euro(pnl);$('pnl').className=pnl>=0?'positive':'negative';
+ $('sell').disabled=state.btc<=0;$('buy').disabled=!signal||state.btc>0;
+ if($('autoStatus')){$('autoStatus').textContent=state.auto?'AKTIV':'PAUSIERT';$('autoStatus').className=state.auto?'positive':'negative';$('toggleAuto').textContent=state.auto?'Automatik pausieren':'Automatik starten';$('tradesToday').textContent=state.dayTrades+' / 2';$('dailyPnl').textContent=euro(state.dayPnl);$('dailyPnl').className=state.dayPnl>=0?'positive':'negative'}
+}
+function rollDay(){
+ const k=new Date().toISOString().slice(0,10);
+ if(state.dayKey!==k){state.dayKey=k;state.dayTrades=0;state.dayPnl=0;save()}
+}
+function ema(a,n){let k=2/(n+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
+function draw(prices){let c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);if(!prices.length)return;let lo=Math.min(...prices),hi=Math.max(...prices),span=hi-lo||1;ctx.strokeStyle='#77a9ff';ctx.lineWidth=3;ctx.beginPath();prices.forEach((v,i)=>{let x=i/(prices.length-1||1)*w,y=h-8-(v-lo)/span*(h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+async function loadCandles(){
+ $('signal').textContent='Aktualisiere Stundenkerzen …';
+ try{
+  const r=await fetch(API+'/BTC-EUR/candles?interval=1h&limit=1440',{cache:'no-store'});
+  if(!r.ok)throw Error('Kerzen-API HTTP '+r.status);
+  const rows=await r.json();rows.sort((a,b)=>Number(a[0])-Number(b[0]));
+  if(!Array.isArray(rows)||rows.length<250)throw Error('Zu wenige Kerzen');
+  const closed=rows.slice(0,-1),cl=closed.map(x=>+x[4]),hi=closed.map(x=>+x[2]),lo=closed.map(x=>+x[3]);
+  const px=lastPrice||cl[cl.length-1];
+  draw(cl.slice(-48));
+  // Build 4h candles and use only completed bars.
+  const groups={};closed.forEach(x=>{const t=Math.floor(Number(x[0])/14400000)*14400000;(groups[t]??=[]).push(x)});
+  const four=Object.keys(groups).sort((a,b)=>a-b).map(k=>groups[k]).filter(g=>g.length===4).map(g=>({close:+g[3][4]}));
+  const fast=ema(four.map(x=>x.close),50),slow=ema(four.map(x=>x.close),200);
+  const tr=fast>slow&&px>fast;
+  const prior=Math.max(...hi.slice(-21,-1)),br=px>prior;
+  const trs=[];for(let i=1;i<closed.length;i++)trs.push(Math.max(hi[i]-lo[i],Math.abs(hi[i]-cl[i-1]),Math.abs(lo[i]-cl[i-1])));
+  atr=trs.slice(-14).reduce((a,b)=>a+b,0)/14;
+  signal=tr&&br&&state.btc<=0;
+  $('trend').textContent=tr?'POSITIV':'NEGATIV';$('trend').className=tr?'positive':'negative';
+  $('breakout').textContent=br?'Ausbruch':'Kein Ausbruch';$('atr').textContent=euro(atr);
+  rollDay();
+  $('signal').innerHTML=signal?'<span class="dot"></span><b class="positive">LONG-SIGNAL</b> – Einstiegskriterien erfüllt.':'<span class="dot" style="background:#91a0b7"></span>Kein Einstiegssignal. Geduldig bleiben.';
+  if(state.btc>0 && lastPrice>0){if(lastPrice<=state.stop||lastPrice>=state.target){const why=lastPrice<=state.stop?'Stop-Loss':'Take-Profit';closePosition(lastPrice,why)}}
+  if(state.auto && signal && state.btc<=0 && state.dayTrades<2 && state.dayPnl> -2) buy(true);
+  renderPortfolio();
+  $('change').textContent='Strategie: letzte abgeschlossene 1h-Kerze · '+new Date(+closed[closed.length-1][0]).toLocaleString('de-DE');
+ }catch(e){
+  $('signal').textContent='Stundenkerzen konnten nicht geladen werden: '+e.message+'. Live-Kurs wird davon getrennt weiter aktualisiert.';
+  console.error(e);
+ }
+}
+async function loadLivePrice(){
+ try{
+  const r=await fetch(API+'/ticker/price?market=BTC-EUR',{cache:'no-store'});
+  if(!r.ok)throw Error('Ticker-API HTTP '+r.status);
+  const data=await r.json();
+  const item=Array.isArray(data)?data[0]:data;
+  const px=Number(item && item.price);
+  if(!Number.isFinite(px)||px<=0)throw Error('Ungültige Ticker-Antwort');
+  lastPrice=px;
+  $('price').textContent=euro(px);
+  $('updated').textContent='Livekurs · '+new Date().toLocaleTimeString('de-DE');
+  renderPortfolio();
+  if(state.btc>0 && (px<=state.stop||px>=state.target)){
+   closePosition(px,px<=state.stop?'Stop-Loss':'Take-Profit');
+  }
+ }catch(e){
+  $('updated').textContent='Livekurs nicht erreichbar';
+  $('signal').textContent='Der Live-Ticker konnte nicht geladen werden: '+e.message+'. Bitte Internetverbindung und GitHub-Pages-Seite prüfen.';
+  console.error(e);
+ }
+}
+async function load(){
+ await loadLivePrice();
+ await loadCandles();
+}
+
+function buy(automatic=false){
+ rollDay();
+ if(!signal||state.btc>0||!lastPrice||!atr)return;
+ if(state.dayTrades>=2 || state.dayPnl<=-2){if(!automatic)alert('Tageslimit erreicht.');return}
+ let entry=lastPrice*(1+slip),distance=1.5*atr,risk=Math.min(state.cash*.01,1),qty=Math.min(risk/distance,state.cash/(entry*(1+fee)));
+ let cost=qty*entry,charge=cost*fee;
+ if(cost+charge>state.cash||cost<5){if(!automatic)alert('Kein Kauf: Mindestorderwert 5 € oder Kapitalgrenze nicht erfüllt.');return}
+ state.cash-=cost+charge;state.btc=qty;state.entry=entry;state.stop=entry-distance;state.target=entry+2*distance;state.entryFee=charge;
+ state.dayTrades++;
+ state.trades.unshift({type:'KAUF',price:entry,qty,time:new Date().toLocaleString('de-DE'),note:(automatic?'AUTO-PAPER':'Manuell')+' · Stop '+fmt(state.stop)+' · Ziel '+fmt(state.target)});
+ save();renderTrades();renderPortfolio();
+}
+function closePosition(px,why='Manuell'){
+ if(state.btc<=0)return;let exit=px*(1-slip),gross=(exit-state.entry)*state.btc,exitFee=exit*state.btc*fee,net=gross-exitFee-state.entryFee;
+ state.cash+=state.btc*exit-exitFee;rollDay();state.dayPnl+=net;state.trades.unshift({type:'VERKAUF',price:exit,qty:state.btc,time:new Date().toLocaleString('de-DE'),note:why+' · Netto '+euro(net)});
+ state.btc=0;state.entry=0;state.stop=0;state.target=0;state.entryFee=0;save();renderTrades()
+}
+function renderTrades(){$('trades').innerHTML=state.trades.slice(0,10).map(t=>`<div class="trade"><div class="row"><b>${t.type}</b><span>${euro(t.price)}</span></div><div class="muted">${t.time} · ${t.note||''}</div></div>`).join('')||'Noch keine Trades.'}
+$('refresh').onclick=load;$('toggleAuto').onclick=()=>{state.auto=!state.auto;save();renderPortfolio()};$('buy').onclick=()=>buy(false);$('sell').onclick=()=>closePosition(lastPrice);$('reset').onclick=()=>{if(confirm('Virtuelles Konto wirklich auf 100 € zurücksetzen?')){state={cash:100,btc:0,entry:0,stop:0,target:0,entryFee:0,trades:[],start:100,auto:true,dayKey:new Date().toISOString().slice(0,10),dayTrades:0,dayPnl:0};save();renderTrades()}};
+renderTrades();renderPortfolio();load();setInterval(loadLivePrice,10000);setInterval(loadCandles,60000);
+</script></body></html>
