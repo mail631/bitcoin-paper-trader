@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>BTC Paper Trader</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#151f31;--muted:#91a0b7;--line:#28364c;--green:#32d49a;--red:#ff667a;--blue:#77a9ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#101a2b,#0b1220 40%);color:#f3f6fb;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:620px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:20px 2px 14px}.brand{font-weight:750;font-size:19px}.pill{font-size:11px;padding:6px 9px;border-radius:20px;background:#193c35;color:#72e6ba;font-weight:700;letter-spacing:.04em}
+.card{background:rgba(21,31,49,.96);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 10px 28px #0002}.muted{color:var(--muted)}.tiny{font-size:12px}.price{font-size:34px;font-weight:800;letter-spacing:-1px;margin:7px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#101a2a;border-radius:13px;padding:12px}.metric strong{display:block;font-size:20px;margin-top:5px}.section{font-size:16px;font-weight:750;margin:0 0 12px}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:9px 0}.positive{color:var(--green)}.negative{color:var(--red)}button{border:0;border-radius:12px;padding:13px 15px;font-weight:750;font-size:14px;color:#07131c;background:var(--green);width:100%;margin-top:8px}button.secondary{background:#26364d;color:#e8effa}button.danger{background:#522735;color:#ffdce2}button:disabled{opacity:.45}input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0d1727;color:white;font-size:16px}.signal{padding:12px;border-radius:12px;background:#101a2a;line-height:1.45}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:7px}.trade{border-top:1px solid var(--line);padding:10px 0;font-size:13px}.footer{color:var(--muted);font-size:11px;line-height:1.5;padding:10px 3px 25px}canvas{width:100%;height:220px;display:block}
+.chart-controls{display:flex;gap:7px;margin:12px 0 8px}
+.chart-period{flex:1;background:#26364d;color:#e8effa;padding:10px 5px;margin:0;border:1px solid var(--line);font-size:12px}
+.chart-period.active{background:#2457a6;border-color:#77a9ff;color:white}
+.chart-meta{font-size:11px;color:var(--muted);margin-top:7px}
+</style>
+</head>
+<body><main>
+<div class="top"><div><div class="brand">₿ BTC Paper Trader</div><div class="muted tiny">Strategietest · BTC/EUR · Spot</div></div><div class="pill">PAPER MODE</div></div>
+<section class="card">
+ <div class="row"><span class="muted">Bitcoin · BTC/EUR</span><span class="tiny muted" id="updated">Lade Kurs …</span></div>
+ <div class="price" id="price">— €</div><div class="tiny muted" id="change">Live-Marktdaten von Bitvavo</div>
+ <div class="chart-controls" role="group" aria-label="Zeitraum auswählen">
+  <button class="chart-period active" data-range="60s">60 Sek.</button>
+  <button class="chart-period" data-range="10m">10 Min.</button>
+  <button class="chart-period" data-range="1h">1 Std.</button>
+  <button class="chart-period" data-range="24h">24 Std.</button>
+ </div>
+ <canvas id="chart" width="720" height="300" aria-label="Bitcoin-Kerzenchart"></canvas>
+ <div class="chart-meta" id="chartMeta">Kerzen werden geladen …</div>
+ <button class="secondary" id="refresh">Kurs aktualisieren</button>
+</section>
+<section class="card">
+ <div class="section">Virtuelles Portfolio</div>
+ <div class="grid">
+  <div class="metric"><span class="muted tiny">Kontowert</span><strong id="equity">100,00 €</strong></div>
+  <div class="metric"><span class="muted tiny">Ergebnis</span><strong id="pnl">0,00 €</strong></div>
+  <div class="metric"><span class="muted tiny">Euro-Guthaben</span><strong id="cash">100,00 €</strong></div>
+  <div class="metric"><span class="muted tiny">BTC-Bestand</span><strong id="btc">0,00000000</strong></div>
+ </div>
+ <div class="row tiny muted"><span>Startkapital: 100 €</span><span>Gebühr-Modell: 0,25 % je Seite</span></div>
+ <button class="secondary" id="reset">Simulation zurücksetzen</button>
+</section>
+<section class="card">
+ <div class="section">Strategie-Signal</div>
+ <div class="signal" id="signal"><span class="dot"></span>Analysiere abgeschlossene 1h-Kerzen …</div>
+ <div class="row tiny"><span class="muted">Trendfilter: EMA 50 / EMA 200 (4h)</span><b id="trend">—</b></div>
+ <div class="row tiny"><span class="muted">Ausbruch: Hoch der letzten 20h</span><b id="breakout">—</b></div>
+ <div class="row tiny"><span class="muted">ATR(14), Stop 1,5 × ATR</span><b id="atr">—</b></div>
+ <div class="row tiny"><span class="muted">Ziel</span><b>2R</b></div>
+ <button id="buy" disabled>Signal-Kauf simulieren</button>
+ <button class="danger" id="sell" disabled>Position schließen</button>
+</section>
+<section class="card">
+ <div class="section">Letzte simulierte Trades</div><div id="trades" class="muted tiny">Noch keine Trades.</div>
+</section>
+<div class="footer">Nur Simulation – es werden keine echten Orders gesendet und keine Zugangsdaten benötigt. Datenabruf über den öffentlichen Bitvavo-Endpunkt. Die Strategie ist nicht als profitabel nachgewiesen. Gebühren sind angenommene Taker-Gebühren; Spread/Slippage können höher sein. Bei Problemen mit dem Kursabruf kann Safari die lokale Datei oder die Netzwerkfreigabe einschränken.</div>
+</main>
+<script>
+const API='https://api.bitvavo.com/v2';
+const fee=.0025, slip=.0005;
+let state=JSON.parse(localStorage.getItem('btcPaperState')||'null')||{cash:100,btc:0,entry:0,stop:0,target:0,entryFee:0,trades:[],start:100};
+let lastPrice=0, signal=false, atr=0;
+const $=id=>document.getElementById(id), euro=n=>Number(n).toLocaleString('de-DE',{style:'currency',currency:'EUR'}), fmt=n=>Number(n).toLocaleString('de-DE',{maximumFractionDigits:2});
+function save(){localStorage.setItem('btcPaperState',JSON.stringify(state));renderPortfolio()}
+function renderPortfolio(){let value=state.cash+state.btc*lastPrice, pnl=value-state.start;$('equity').textContent=euro(value);$('cash').textContent=euro(state.cash);$('btc').textContent=state.btc.toFixed(8);$('pnl').textContent=(pnl>=0?'+':'')+euro(pnl);$('pnl').className=pnl>=0?'positive':'negative';$('sell').disabled=state.btc<=0;$('buy').disabled=!signal||state.btc>0}
+function ema(a,n){let k=2/(n+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
+let selectedRange='60s';
+let cachedMinuteCandles=[],cachedRecentTrades=[],minuteCandlesFetchedAt=0;
+function makeCandlesFromTrades(trades,rangeMs,bucketMs){
+ const cutoff=Date.now()-rangeMs, buckets=new Map();
+ // Bitvavo public trades are returned newest first.
+ trades.filter(t=>Number(t.timestamp)>=cutoff).forEach(t=>{
+  const ts=Number(t.timestamp),price=Number(t.price),key=Math.floor(ts/bucketMs)*bucketMs;
+  if(!Number.isFinite(ts)||!Number.isFinite(price))return;
+  if(!buckets.has(key))buckets.set(key,{t:key,o:price,h:price,l:price,c:price});
+  const k=buckets.get(key);k.h=Math.max(k.h,price);k.l=Math.min(k.l,price);
+  if(ts>=k.lastTs||k.lastTs===undefined){k.c=price;k.lastTs=ts}
+ });
+ return [...buckets.values()].sort((a,b)=>a.t-b.t);
+}
+function aggregateMinuteCandles(rows,rangeMs,bucketMs){
+ const cutoff=Date.now()-rangeMs,buckets=new Map();
+ rows.filter(r=>Number(r[0])>=cutoff).forEach(r=>{
+  const ts=Number(r[0]),key=Math.floor(ts/bucketMs)*bucketMs;
+  if(!buckets.has(key))buckets.set(key,{t:key,o:Number(r[1]),h:Number(r[2]),l:Number(r[3]),c:Number(r[4])});
+  else {const k=buckets.get(key);k.h=Math.max(k.h,Number(r[2]));k.l=Math.min(k.l,Number(r[3]));k.c=Number(r[4])}
+ });
+ return [...buckets.values()].sort((a,b)=>a.t-b.t);
+}
+function drawCandles(rows,label){
+ const c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;
+ ctx.clearRect(0,0,w,h);
+ if(!rows||rows.length<2){
+  ctx.fillStyle='#91a0b7';ctx.font='16px sans-serif';ctx.fillText('Sammle Kursdaten …',18,34);
+  $('chartMeta').textContent=label+' · Noch nicht genügend Kursdaten';
+  return;
+ }
+ const hi=Math.max(...rows.map(x=>x.h)),lo=Math.min(...rows.map(x=>x.l)),span=hi-lo||1;
+ const left=64,right=8,top=16,bottom=h-28,pw=w-left-right,ph=bottom-top;
+ const slot=pw/rows.length,bw=Math.max(2,Math.min(15,slot*.62));
+ const y=v=>bottom-(v-lo)/span*ph;
+ ctx.font='12px sans-serif';ctx.fillStyle='#91a0b7';ctx.strokeStyle='#28364c';ctx.lineWidth=1;
+ for(let i=0;i<5;i++){
+  const yy=top+i*ph/4,val=hi-i*span/4;
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();
+  ctx.fillText(val.toLocaleString('de-DE',{maximumFractionDigits:0}),3,yy+4);
+ }
+ rows.forEach((k,i)=>{
+  const x=left+i*slot+slot/2,up=k.c>=k.o,color=up?'#32d49a':'#ff667a';
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(x,y(k.h));ctx.lineTo(x,y(k.l));ctx.stroke();
+  const bodyY=Math.min(y(k.o),y(k.c)),bodyH=Math.max(2,Math.abs(y(k.o)-y(k.c)));
+  ctx.fillRect(x-bw/2,bodyY,bw,bodyH);
+ });
+ ctx.fillStyle='#91a0b7';ctx.font='11px sans-serif';
+ ctx.fillText(new Date(rows[0].t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),left,bottom+19);
+ const end=rows[rows.length-1].t;
+ ctx.fillText(new Date(end).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),w-112,bottom+19);
+ $('chartMeta').textContent=label+' · '+rows.length+' Kerzen · Grün = steigend, Rot = fallend';
+}
+async function refreshChart(){
+ try{
+  let rows,label;
+  if(selectedRange==='60s'){
+   const r=await fetch(API+'/BTC-EUR/trades?limit=1000',{cache:'no-store'});
+   if(!r.ok)throw Error('Trades HTTP '+r.status);
+   cachedRecentTrades=await r.json();
+   rows=makeCandlesFromTrades(cachedRecentTrades,60000,5000);
+   label='Letzte 60 Sekunden · 5-Sekunden-Kerzen';
+  }else{
+   if(!cachedMinuteCandles.length||Date.now()-minuteCandlesFetchedAt>60000){
+    const r=await fetch(API+'/BTC-EUR/candles?interval=1m&limit=1440',{cache:'no-store'});
+    if(!r.ok)throw Error('Kerzen HTTP '+r.status);
+    cachedMinuteCandles=await r.json();
+    cachedMinuteCandles.sort((a,b)=>Number(a[0])-Number(b[0]));
+    minuteCandlesFetchedAt=Date.now();
+   }
+   if(selectedRange==='10m'){
+    rows=aggregateMinuteCandles(cachedMinuteCandles,10*60000,60000);
+    label='Letzte 10 Minuten · 1-Minuten-Kerzen';
+   }else if(selectedRange==='1h'){
+    rows=aggregateMinuteCandles(cachedMinuteCandles,60*60000,60000);
+    label='Letzte Stunde · 1-Minuten-Kerzen';
+   }else{
+    rows=aggregateMinuteCandles(cachedMinuteCandles,24*60*60000,15*60000);
+    label='Letzte 24 Stunden · 15-Minuten-Kerzen';
+   }
+  }
+  drawCandles(rows,label);
+ }catch(e){
+  $('chartMeta').textContent='Diagramm konnte nicht geladen werden: '+e.message;
+ }
+}
+document.querySelectorAll('.chart-period').forEach(btn=>btn.addEventListener('click',()=>{
+ selectedRange=btn.dataset.range;
+ document.querySelectorAll('.chart-period').forEach(b=>b.classList.toggle('active',b===btn));
+ refreshChart();
+}));
+async function load(){
+ $('updated').textContent='Aktualisiere …';
+ try{
+  let r=await fetch(API+'/BTC-EUR/candles?interval=1h&limit=1440',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);let rows=await r.json();rows.sort((a,b)=>Number(a[0])-Number(b[0]));
+  if(rows.length<250)throw Error('Zu wenige Kerzen');
+  let closed=rows.slice(0,-1),cl=closed.map(x=>+x[4]),hi=closed.map(x=>+x[2]),lo=closed.map(x=>+x[3]);
+  let px=cl[cl.length-1];lastPrice=px;$('price').textContent=euro(px);$('updated').textContent='Stand '+new Date(+closed[closed.length-1][0]).toLocaleString('de-DE');
+  refreshChart();
+  // Build 4h candles and use only completed bars.
+  let groups={};closed.forEach(x=>{let t=Math.floor(Number(x[0])/14400000)*14400000;(groups[t]??=[]).push(x)});
+  let four=Object.keys(groups).sort((a,b)=>a-b).map(k=>groups[k]).filter(g=>g.length===4).map(g=>({close:+g[3][4]}));
+  let fast=ema(four.map(x=>x.close),50),slow=ema(four.map(x=>x.close),200);
+  let tr=fast>slow&&px>fast;
+  let prior=Math.max(...hi.slice(-21,-1)),br=px>prior;
+  let trs=[];for(let i=1;i<closed.length;i++)trs.push(Math.max(hi[i]-lo[i],Math.abs(hi[i]-cl[i-1]),Math.abs(lo[i]-cl[i-1])));
+  atr=trs.slice(-14).reduce((a,b)=>a+b,0)/14;
+  signal=tr&&br&&state.btc<=0;
+  $('trend').textContent=tr?'POSITIV':'NEGATIV';$('trend').className=tr?'positive':'negative';
+  $('breakout').textContent=br?'Ausbruch':'Kein Ausbruch';$('atr').textContent=euro(atr);
+  $('signal').innerHTML=signal?'<span class="dot"></span><b class="positive">LONG-SIGNAL</b> – Regeln erfüllt. Du kannst einen virtuellen Kauf ausführen.':'<span class="dot" style="background:#91a0b7"></span>Kein Einstiegssignal. Geduldig bleiben.';
+  if(state.btc>0){if(px<=state.stop||px>=state.target){let why=px<=state.stop?'Stop-Loss':'Take-Profit';closePosition(px,why)}}
+  renderPortfolio();$('change').textContent='Letzter abgeschlossener 1h-Schlusskurs';
+ }catch(e){$('updated').textContent='Abruf fehlgeschlagen';$('signal').textContent='Kursdaten konnten nicht geladen werden: '+e.message+'. Bitte erneut versuchen.';console.error(e)}
+}
+function buy(){
+ if(!signal||state.btc>0||!lastPrice||!atr)return;
+ let entry=lastPrice*(1+slip),distance=1.5*atr,risk=Math.min(state.cash*.01,1),qty=Math.min(risk/distance,state.cash/(entry*(1+fee)));
+ let cost=qty*entry,charge=cost*fee;if(cost+charge>state.cash||cost<5){alert('Kein Kauf: Mindestorderwert 5 € oder Kapitalgrenze nicht erfüllt.');return}
+ state.cash-=cost+charge;state.btc=qty;state.entry=entry;state.stop=entry-distance;state.target=entry+2*distance;state.entryFee=charge;
+ state.trades.unshift({type:'KAUF',price:entry,qty,time:new Date().toLocaleString('de-DE'),note:'Paper · Stop '+fmt(state.stop)+' · Ziel '+fmt(state.target)});save();renderTrades();renderPortfolio()
+}
+function closePosition(px,why='Manuell'){
+ if(state.btc<=0)return;let exit=px*(1-slip),gross=(exit-state.entry)*state.btc,exitFee=exit*state.btc*fee,net=gross-exitFee-state.entryFee;
+ state.cash+=state.btc*exit-exitFee;state.trades.unshift({type:'VERKAUF',price:exit,qty:state.btc,time:new Date().toLocaleString('de-DE'),note:why+' · Netto '+euro(net)});
+ state.btc=0;state.entry=0;state.stop=0;state.target=0;state.entryFee=0;save();renderTrades()
+}
+function renderTrades(){$('trades').innerHTML=state.trades.slice(0,10).map(t=>`<div class="trade"><div class="row"><b>${t.type}</b><span>${euro(t.price)}</span></div><div class="muted">${t.time} · ${t.note||''}</div></div>`).join('')||'Noch keine Trades.'}
+$('refresh').onclick=load;$('buy').onclick=buy;$('sell').onclick=()=>closePosition(lastPrice);$('reset').onclick=()=>{if(confirm('Virtuelles Konto wirklich auf 100 € zurücksetzen?')){state={cash:100,btc:0,entry:0,stop:0,target:0,entryFee:0,trades:[],start:100};save();renderTrades()}};
+renderTrades();renderPortfolio();load();setInterval(load,60000);setInterval(()=>{if(selectedRange==='60s')refreshChart()},5000);
+</script></body></html>
